@@ -285,7 +285,7 @@ function groupNativeParagraphs(lines: Line[]) {
 function moveReferencedCaptions(blocks: TextBlock[]) {
   for (const item of [...blocks]) {
     const label=item.text.match(/^(\p{L}[\p{L}.-]*\s+\d+(?:[.]\d+)*)\s*[–—:]/u)?.[1];
-    if (!label || !item.bounds || (item.fontSize ?? 1) > .026) continue;
+    if (item.type === 'list' || !label || !item.bounds || (item.fontSize ?? 1) > .026) continue;
     const reference = new RegExp('(?<![\\p{L}\\d])' + label.replaceAll('.', '\\.') + '(?![\\p{L}\\d]|[.]\\d)', 'iu');
     const at=blocks.findIndex(candidate=>candidate!==item && candidate.type==='paragraph' && reference.test(candidate.text));
     if(at<0)continue;
@@ -294,6 +294,30 @@ function moveReferencedCaptions(blocks: TextBlock[]) {
     blocks.splice(index,1);
     blocks.splice(at+(index>at?1:0),0,item);
   }
+}
+
+function joinIndexEntries(lines: Line[]) {
+  const entries = new Map<Line, Line>();
+  const consumed = new Set<Line>();
+  for (const heading of lines) {
+    if (!/^(?:sumário|índice|lista de|figuras|ilustrações|tabelas|quadros)/iu.test(clean(heading.text))) continue;
+    const preceding = lines.find(line => line.page === heading.page && /^lista de$/iu.test(clean(line.text)) &&
+      line.bounds.y < heading.bounds.y && Math.abs(bottom(line.bounds) - heading.bounds.y) < heading.size * .5);
+    const title = preceding ? clean(preceding.text + ' ' + heading.text) : clean(heading.text);
+    if (!/^(?:sumário|índice|lista de (?:figuras|ilustrações|tabelas|quadros))$/iu.test(title)) continue;
+    const below = lines.filter(line => line.page === heading.page && line.bounds.y >= bottom(heading.bounds) - .003 && horizontal(line));
+    for (const number of below.filter(line => /^\d+$/u.test(clean(line.text))).sort((a,b) => b.bounds.x - a.bounds.x)) {
+      if (consumed.has(number)) continue;
+      const cells = below.filter(line => !consumed.has(line) && sameRow(number, line) && right(line.bounds) <= number.bounds.x)
+        .sort((a,b) => a.bounds.x - b.bounds.x);
+      if (!cells.some(line => /\p{L}/u.test(line.text))) continue;
+      const row = [...cells, number].reduce((left, cell) => appendLine(left, cell, ' '));
+      entries.set(cells[0], { ...row, text: clean(cells.map(cell => cell.text.trim()).join(' ')) + ', página ' + clean(number.text),
+        type: 'list', paragraphId: undefined, order: undefined });
+      for (const cell of [...cells, number]) consumed.add(cell);
+    }
+  }
+  return lines.flatMap(line => entries.has(line) ? [entries.get(line)!] : consumed.has(line) ? [] : [line]);
 }
 
 export function createReadingUnit(pages: number[], native: Line[], ocr: Fragment[], issue?: string, repeated: Set<string> = new Set()): ReadingUnit {
@@ -307,8 +331,8 @@ export function createReadingUnit(pages: number[], native: Line[], ocr: Fragment
     // photo or from the edge of a mask. Keep numbered headings and prose.
     return originals.length < 4 || numericLabel(token) || lettering >= 3 || /^\d+(?:[.,]\d+)+$/u.test(token);
   }).map(line => ({ ...line, pages: pages.filter((_, index) =>
-    right(line.bounds) > index && line.bounds.x < index + 1) })).filter(keep);
-  let lines = mergeNativeAndOcr(originals, scanned);
+    right(line.bounds) > index && line.bounds.x < index + 1) })).map(line => ({ ...line, page: line.pages[0] ?? line.page })).filter(keep);
+  let lines = joinIndexEntries(mergeNativeAndOcr(originals, scanned));
   // A number printed on artwork only participates in the reading flow when
   // a neighboring phrase gives it context. Keep tagged headings and sections.
   const labels = lines.filter(line => (line.source === 'ocr' || line.insideFigure) && line.type !== 'heading' &&

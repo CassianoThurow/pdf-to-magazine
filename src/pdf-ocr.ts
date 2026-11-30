@@ -232,6 +232,24 @@ export async function createOcr(signal: AbortSignal) {
           const result = await read(canvas, mixed ? PSM.SPARSE_TEXT : PSM.AUTO);
           lines.push(...gather(result, canvas.width, canvas.height, mixed ? 78 : 57));
         }
+        // Facing pages can have independent headings. A spread-wide pass often
+        // interleaves their words or recognizes only one side.
+        if (!mixed && pages.length === 2) {
+          const width = canvas.width / 2;
+          for (let index = 0; index < pages.length; index++) {
+            const sheet = raster(width, canvas.height);
+            try {
+              sheet.context.drawImage(canvas, -index * width, 0);
+              const data = await read(sheet.canvas, PSM.SPARSE_TEXT);
+              const local = gather(data, width, canvas.height, 75);
+              for (const line of local) {
+                line.bounds.x = index + line.bounds.x / 2;
+                line.bounds.width /= 2;
+                lines.push(line);
+              }
+            } finally { sheet.canvas.width = 0; }
+          }
+        }
         if (!lines.length && !mixed) {
           // Contrast and scale can hide oversized dark lettering from automatic
           // segmentation even on a page with no native glyphs.

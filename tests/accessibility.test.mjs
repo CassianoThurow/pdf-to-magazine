@@ -204,3 +204,15 @@ test('conclui o título de várias linhas antes do subtítulo na página oposta'
   assert.equal(readingBlockText(createReadingUnit([2, 3], lines, []).blocks).replace(/\s+/g, ' '),
     'O HORROR EM RESSONÂNCIA: MEDO, SOCIEDADE E CRÍTICA CULTURAL');
 });
+
+test('reúne cada referência e sua página sob um título dividido em duas linhas', () => {
+  const items = [
+    line('LISTA DE', .1, .1, .3, .1), line('FIGURAS', .1, .19, .3, .1),
+    line('Figura 1 – Planta', .1, .4, .3, .02), line('Figura 2 – Corte', .1, .45, .3, .02),
+    line('8', .8, .4, .02, .02), line('12', .79, .45, .03, .02),
+  ];
+  const unit = createReadingUnit([1], items, []);
+  assert.deepEqual(publishableBlocks(unit).at(-1).rows, [['Figura 1 – Planta', '8'], ['Figura 2 – Corte', '12']]);
+  const rows = unit.blocks.filter(block => block.type === 'list');
+  assert.deepEqual(rows.map(row => row.text), ['Figura 1 – Planta, página 8', 'Figura 2 – Corte, página 12']);
+});

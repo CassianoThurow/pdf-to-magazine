@@ -33,7 +33,26 @@ export type ReadingUnit = {
 };
 
 export function publishableBlocks(unit: ReadingUnit) {
-  return unit.blocks.filter(block => !block.pendingConfirmation);
+  const result: ReadingBlock[] = [];
+  let indexHeader: string | undefined;
+  let table: Extract<ReadingBlock, { type: 'table' }> | undefined;
+  for (const block of unit.blocks.filter(block => !block.pendingConfirmation)) {
+    const entry = block.type === 'list' && indexHeader && /^(.*), página (\d+)$/u.exec(block.text);
+    if (entry && indexHeader) {
+      if (!table) {
+        table = { type: 'table', headers: [indexHeader, 'Página'], rows: [] };
+        result.push(table);
+      }
+      table.rows.push([entry[1], entry[2]]);
+      continue;
+    }
+    result.push(block);
+    table = undefined;
+    indexHeader = /^(?:sumário|índice)$/iu.test(block.text) ? 'Seção' :
+      /^lista de figuras$/iu.test(block.text) ? 'Figura' :
+      /^lista de (?:ilustrações|tabelas|quadros)$/iu.test(block.text) ? 'Descrição' : undefined;
+  }
+  return result;
 }
 
 export function readingBlockText(blocks: ReadingBlock[]): string {
