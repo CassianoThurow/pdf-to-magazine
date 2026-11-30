@@ -192,3 +192,15 @@ test('omite número solto na arte e mantém datas e medidas associadas ao texto'
   assert.deepEqual(unit.blocks.filter(b => b.pendingConfirmation).map(b => b.text), ['1938']);
   assert.ok(!unit.blocks.some(b => b.text === '1976' || b.text === '1942'));
 });
+
+test('conclui o título de várias linhas antes do subtítulo na página oposta', () => {
+  const lines = [
+    line('O', .1, .32, .15, .1, 2),
+    line('HORROR EM', .1, .44, .6, .1, 2),
+    line('RESSONÂNCIA:', .1, .56, .7, .1, 2),
+    line('MEDO, SOCIEDADE E', 1.3, .44, .6, .07, 3),
+    line('CRÍTICA CULTURAL', 1.3, .53, .6, .07, 3),
+  ];
+  assert.equal(readingBlockText(createReadingUnit([2, 3], lines, []).blocks).replace(/\s+/g, ' '),
+    'O HORROR EM RESSONÂNCIA: MEDO, SOCIEDADE E CRÍTICA CULTURAL');
+});

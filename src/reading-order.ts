@@ -116,6 +116,13 @@ function orderedColumns(lines: Line[], page: number): Line[] {
   if (lines.every(line => line.paragraphId && line.order !== undefined)) {
     return [...lines].sort((a, b) => a.order! - b.order!);
   }
+  if (lines.length === 2) {
+    const [left, rightColumn] = [...lines].sort((a, b) => a.bounds.x - b.bounds.x);
+    if (right(left.bounds) + .015 <= rightColumn.bounds.x &&
+        Math.min(bottom(left.bounds), bottom(rightColumn.bounds)) > Math.max(left.bounds.y, rightColumn.bounds.y)) {
+      return [left, rightColumn];
+    }
+  }
   if (lines.length < 3) return [...lines].sort((a, b) => a.bounds.y - b.bounds.y);
   const middle = page;
   const left = lines.filter(line => right(line.bounds) <= middle - .018);
@@ -279,8 +286,8 @@ function moveReferencedCaptions(blocks: TextBlock[]) {
   for (const item of [...blocks]) {
     const label=item.text.match(/^(\p{L}[\p{L}.-]*\s+\d+(?:[.]\d+)*)\s*[–—:]/u)?.[1];
     if (!label || !item.bounds || (item.fontSize ?? 1) > .026) continue;
-    const at=blocks.findIndex(candidate=>candidate!==item && candidate.type==='paragraph' &&
-      candidate.text.toLocaleLowerCase('pt-BR').includes(label.toLocaleLowerCase('pt-BR')));
+    const reference = new RegExp('(?<![\\p{L}\\d])' + label.replaceAll('.', '\\.') + '(?![\\p{L}\\d]|[.]\\d)', 'iu');
+    const at=blocks.findIndex(candidate=>candidate!==item && candidate.type==='paragraph' && reference.test(candidate.text));
     if(at<0)continue;
     item.type='caption';
     const index=blocks.indexOf(item);
@@ -337,13 +344,19 @@ export function createReadingUnit(pages: number[], native: Line[], ocr: Fragment
   const crosses = lines.some(line => line.pages.length > 1);
   const alignedDisplay = ordinary.some(a => large(a) && a.pages[0] === pages[0] &&
     ordinary.some(b => b.pages[0] === pages[1] && large(b) && sameRow(a, b)));
+  // A multiline heading ending in a colon introduces the facing subtitle.
+  // A shared baseline within those columns does not define a spread-wide row.
+  const leftDisplay = ordinary.filter(line => large(line) && line.pages.length === 1 && line.page === pages[0])
+    .sort((a, b) => a.bounds.y - b.bounds.y);
+  const columnHeading = leftDisplay.length >= 2 && /:\s*$/u.test(leftDisplay.at(-1)!.text) &&
+    ordinary.some(line => large(line) && line.page === pages[1]) && !crosses;
   const quotation = pages.length>1 ? introductionAndQuote(lines) : undefined;
   if (!quotation && !alignedDisplay) {
     lines=groupNativeParagraphs(taggedParagraphs(lines));
   }
   if (quotation) {
     lines=quotation;
-  } else if (!explicit && ordinary.length <= 12 && (crosses || alignedDisplay)) {
+  } else if (!explicit && ordinary.length <= 12 && (crosses || alignedDisplay) && !columnHeading) {
     const largest = Math.max(...ordinary.map(line => line.size));
     const display = ordinary.filter(line => large(line) && line.size >= largest * .54 &&
       !/^\d+(?:\.\d+)+$/.test(clean(line.text)));

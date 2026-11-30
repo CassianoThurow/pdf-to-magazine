@@ -133,7 +133,7 @@ export async function createOcr(signal: AbortSignal) {
           const result = await read(half.canvas, PSM.SPARSE_TEXT);
           lines = gather(result, red.width, red.height, 51);
         }
-        if (white && red) {
+        if (white) {
           half.context.putImageData(white, 0, 0);
           const result = await read(half.canvas, PSM.SPARSE_TEXT);
           lines.push(...gather(result, white.width, white.height, 79));
@@ -227,7 +227,8 @@ export async function createOcr(signal: AbortSignal) {
           }
         }
 
-        if (!lines.length || (!red && !lines.some(line => line.size > .12))) {
+        // A color accent may yield a caption while the headline uses another ink.
+        if (!lines.some(line => line.size > .12 && /\p{L}{3}/u.test(line.text))) {
           const result = await read(canvas, mixed ? PSM.SPARSE_TEXT : PSM.AUTO);
           lines.push(...gather(result, canvas.width, canvas.height, mixed ? 78 : 57));
         }

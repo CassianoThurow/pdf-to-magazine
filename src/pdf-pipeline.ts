@@ -1,4 +1,4 @@
-import { getDocument, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist';
+import { getDocument, OPS, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist';
 import { extractNative, type Fragment } from './pdf-text';
 import { createReadingUnit, nativeLines, repeatedDecorations } from './reading-order';
 import { rangesForPages, type ReadingUnit } from './reading-blocks';
@@ -32,10 +32,18 @@ function canvasAt(width: number, height: number, read = false) {
   return { canvas, context };
 }
 
-async function render(page: PDFPageProxy, scale: number, signal: AbortSignal) {
+async function render(page: PDFPageProxy, scale: number, signal: AbortSignal, glyphs?: { x: number; y: number }[]) {
   signal.throwIfAborted();
   const viewport = page.getViewport({ scale });
   const image = canvasAt(viewport.width, viewport.height);
+  if (glyphs) {
+    // Record baselines actually painted on the page. Invisible OCR layers
+    // and glyphs rendered through paths are left alone by the visibility test.
+    image.context.fillText = image.context.strokeText = (_text, x, y) => {
+      const point = image.context.getTransform().transformPoint({ x, y });
+      glyphs.push({ x: point.x / image.canvas.width, y: point.y / image.canvas.height });
+    };
+  }
   const task = page.render({ canvasContext: image.context, viewport });
   const cancel = () => task.cancel();
   signal.addEventListener('abort', cancel, { once: true });
@@ -50,6 +58,34 @@ async function render(page: PDFPageProxy, scale: number, signal: AbortSignal) {
   } finally {
     signal.removeEventListener('abort', cancel);
   }
+}
+
+async function visibleFragments(page: PDFPageProxy, items: Fragment[], painted: HTMLCanvasElement, scale: number, signal: AbortSignal) {
+  if (!items.some(item => /\p{L}/u.test(item.text))) return items;
+  const { fnArray } = await page.getOperatorList();
+  const firstText = fnArray.indexOf(OPS.showText);
+  if (firstText < 0 || fnArray.lastIndexOf(OPS.paintImageXObject) <= firstText) return items;
+  const baselines: { x: number; y: number }[] = [];
+  const withoutText = await render(page, scale, signal, baselines);
+  try {
+    if (!baselines.length) return items;
+    const { width, height } = painted;
+    const original = painted.getContext('2d')!.getImageData(0, 0, width, height).data;
+    const background = withoutText.getContext('2d')!.getImageData(0, 0, width, height).data;
+    return items.filter(({ bounds: b, text }) => {
+      if (!text.trim() || !baselines.some(p => p.x >= b.x - 1 / width && p.x <= b.x + b.width &&
+          p.y >= b.y && p.y <= b.y + b.height + 1 / height)) return true;
+      const endX = Math.min(width, Math.ceil((b.x + b.width) * width) + 1);
+      const endY = Math.min(height, Math.ceil((b.y + b.height) * height) + 1);
+      for (let y = Math.max(0, Math.floor(b.y * height) - 1); y < endY; y++) {
+        for (let x = Math.max(0, Math.floor(b.x * width) - 1); x < endX; x++) {
+          const i = (y * width + x) * 4;
+          if (original[i] !== background[i] || original[i+1] !== background[i+1] || original[i+2] !== background[i+2]) return true;
+        }
+      }
+      return false;
+    });
+  } finally { withoutText.width = 0; }
 }
 
 export function createTextExtractor(pdf: PDFDocumentProxy, signal: AbortSignal, progress: Progress, initialDecorations = new Set<string>()) {
@@ -87,22 +123,25 @@ export function createTextExtractor(pdf: PDFDocumentProxy, signal: AbortSignal, 
       const width = 1100;
       const heights = viewports.map(view => Math.ceil(width * view.height / view.width));
       const composite = canvasAt(width * pages.length, Math.max(...heights), true);
-      const native = raw.flatMap((items, index) => items.map(item => {
-        const ratio = heights[index] / composite.canvas.height;
-        return { ...item, size: item.size * ratio, bounds: {
-          ...item.bounds, x: item.bounds.x + index, y: item.bounds.y * ratio, height: item.bounds.height * ratio,
-        } };
-      }));
-      // Group on each page separately, since document order restarts at the gutter.
+      const positionedFragments = () => raw.flatMap((items, index) => items.map(item => {
+          const ratio = heights[index] / composite.canvas.height;
+          return { ...item, size: item.size * ratio, bounds: {
+            ...item.bounds, x: item.bounds.x + index, y: item.bounds.y * ratio, height: item.bounds.height * ratio,
+          } };
+        }));
+      const groupByPage = (native: Fragment[]) => pages.flatMap(number => nativeLines(native.filter(item => item.page === number)));
+      let nativeGrouped: ReturnType<typeof nativeLines> | undefined;
       const nativeIssue=pages.some(page=>nativeFailures.has(page)) ? 'Texto nativo indisponível em parte do trecho.' : undefined;
-      const nativeGrouped = pages.flatMap(number => nativeLines(native.filter(item => item.page === number)));
       try {
         for (const [i, page] of sheets.entries()) {
           const sheet = await render(page, width / viewports[i].width, signal);
+          raw[i] = await visibleFragments(page, raw[i], sheet, width / viewports[i].width, signal);
           composite.context.drawImage(sheet, i * width, 0, width, heights[i]);
           sheet.width = 0;
           page.cleanup();
         }
+        const native = positionedFragments();
+        nativeGrouped = groupByPage(native);
         const { createOcr, prepareOcr } = await import('./pdf-ocr');
         if (!prepareOcr(composite, native, pages.length)) return createReadingUnit(pages, nativeGrouped, [], nativeIssue, repeated);
         progress('ocr', first, last);
@@ -111,7 +150,7 @@ export function createTextExtractor(pdf: PDFDocumentProxy, signal: AbortSignal, 
         return createReadingUnit(pages, nativeGrouped, scanned, nativeIssue, repeated);
       } catch (error) {
         signal.throwIfAborted();
-        return createReadingUnit(pages, nativeGrouped, [], error instanceof Error ? error.message : 'Falha no OCR.', repeated);
+        return createReadingUnit(pages, nativeGrouped ?? groupByPage(positionedFragments()), [], error instanceof Error ? error.message : 'Falha no OCR.', repeated);
       } finally {
         composite.canvas.width = 0;
       }
