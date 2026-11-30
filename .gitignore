@@ -3,3 +3,6 @@ dist/
 .viewer-build/
 src/generated/viewer-bundle.js
 .DS_Store
+
+.env.local
+.env.*.local

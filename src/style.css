@@ -34,3 +34,14 @@
 
 /* Classic editorial palette */
 :root{--ink:#f2f2ef;--paper:#e7e7e3;--yellow:#e7e7e3;--blue:#a7a8aa;--red:#c93630;--green:#b9c0b9;--line:#3a3a3a}.app{background-color:#141414;background-image:radial-gradient(#333 1px,transparent 1px);background-size:20px 20px}.sidebar{background:#191919}.brand-icon{background:var(--paper);color:#171717;box-shadow:6px 6px 0 var(--red);transform:rotate(-1deg)}.brand small{color:#9d9d98}.sidebar-section{border-bottom-color:#444}.sidebar-section:nth-of-type(2):before,.sidebar-section:nth-of-type(3):before,.sidebar-section:nth-of-type(4):before{background:#777}.upload{background:#242424;color:#f0f0ed;border-color:#777}.upload:hover:not(:disabled){background:#2c2c2c;border-color:#ddd}.file{border-left-color:var(--red);background:#101010}.field input[type=range]{accent-color:var(--red)}.field>b,.add-section{color:#ddd}.rich-editor{background:#ececea;color:#191919}.export{background:var(--paper);color:#171717;box-shadow:6px 6px 0 var(--red)}.export:hover:not(:disabled){box-shadow:9px 9px 0 var(--red)}.eyebrow{background:var(--red);color:#fff}.empty>svg{background:var(--paper);color:#181818;box-shadow:14px 14px 0 var(--red)}.empty button,.preview-action{background:var(--paper)!important;box-shadow:5px 5px 0 #777!important}.preview-action:hover{box-shadow:8px 8px 0 #777!important}.preview-placeholder>svg{color:#eee}
+
+.reading-editor summary{cursor:pointer;font-size:13px}.reading-editor-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0;font-size:12px}.reading-editor-nav button{display:grid;place-items:center;background:none;border:1px solid currentColor;border-radius:4px;padding:4px;color:inherit;cursor:pointer}.reading-editor-nav button:disabled{opacity:.35;cursor:default}.reading-editor textarea{width:100%;resize:vertical;padding:8px;border:1px solid #777;border-radius:4px;background:transparent;color:inherit;font:inherit;font-size:13px}
+
+
+
+
+.reading-editor-status{font-size:12px;line-height:1.4;margin:8px 0}
+.reading-editor-block{display:grid;gap:6px;margin:10px 0;padding-bottom:10px;border-bottom:1px solid #7775}
+.reading-block-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px}
+.reading-block-controls button,.reading-block-controls select,.status button{background:var(--paper,#1c1c1c);color:inherit;border:1px solid #777;padding:4px 6px;border-radius:4px}
+.reading-block-controls button:disabled{opacity:.45}
