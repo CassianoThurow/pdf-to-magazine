@@ -12,7 +12,6 @@
     "test": "node --experimental-strip-types --test --experimental-test-isolation=none tests/*.test.mjs"
   },
   "dependencies": {
-    "@tesseract.js-data/por": "^1.0.0",
     "@vitejs/plugin-react": "^4.4.1",
     "fflate": "^0.8.3",
     "leafthrough": "^0.1.8",
@@ -20,8 +19,6 @@
     "pdfjs-dist": "^4.10.38",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "tesseract.js": "^7.0.0",
-    "tesseract.js-core": "^7.0.0",
     "three": "^0.175.0",
     "typescript": "^5.8.3",
     "vite": "^5.4.15"

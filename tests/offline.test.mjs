@@ -12,16 +12,16 @@ globalThis.FileReader = class {
   }
 };
 
-const template = pages => `<!doctype html><script>window.MAGAZINE_DATA=${JSON.stringify({pages, readingBlocks:{0:[{type:'heading',text:'Ação'}]}})}</script>`;
+const template = pages => `<!doctype html><script>window.MAGAZINE_DATA=${JSON.stringify({pages, title:'Ação'})}</script>`;
 
-test('HTML standalone inclui imagens e texto, sem caminho externo de imagem', async () => {
+test('HTML standalone inclui imagens e título, sem caminho externo de imagem', async () => {
   const html = await (await makeStandalone([
     new Blob([Uint8Array.of(1,2,3)],{type:'image/webp'}),
     new Blob([Uint8Array.of(4,5)],{type:'image/png'}),
   ], template)).text();
   const data = JSON.parse(html.match(/MAGAZINE_DATA=(.*)<\/script>/)[1]);
   assert.deepEqual(data.pages,['data:image/webp;base64,AQID','data:image/png;base64,BAU=']);
-  assert.equal(data.readingBlocks[0][0].text,'Ação');
+  assert.equal(data.title,'Ação');
 });
 
 test('ZIP continua executável com caminhos relativos e as imagens separadas', async () => {
