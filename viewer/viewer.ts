@@ -32,8 +32,22 @@ function mount(root:HTMLElement,data:MagazineData){
  const openAbout=()=>{overlay.classList.add('visible');drawer.classList.add('visible');close.focus()},closeAbout=()=>{overlay.classList.remove('visible');drawer.classList.remove('visible')};aboutButton.onclick=openAbout;close.onclick=closeAbout;overlay.onclick=closeAbout;
  let currentVisible:number[]=[];
  const sections=[...(data.sections||[])].filter(s=>s.label?.trim()&&s.page>=1&&s.page<=data.pages.length).sort((a,b)=>a.page-b.page);
+ const progressKey=JSON.stringify(['magazine-progress',location.pathname,data.title,data.pages.length]);
+ let startPage=0;
+ try{
+  const saved=Number(localStorage.getItem(progressKey));
+  if(Number.isInteger(saved)&&saved>=0&&saved<data.pages.length)startPage=saved;
+ }catch{/* A leitura continua quando o navegador bloqueia o armazenamento. */}
+ let savedPage=startPage;
+ const saveProgress=(page:number)=>{
+  if(page===savedPage)return;
+  try{localStorage.setItem(progressKey,String(page));savedPage=page}catch{/* O armazenamento pode estar indisponível. */}
+ };
  let magazine:LeafThrough;
- const buttons=sections.map(s=>{const b=make('button','magazine-nav-item');b.textContent=s.label;b.onclick=()=>magazine.goTo(s.page-1,{animate:true});nav.append(b);return b});
+ const chapterTurn={animate:false,singleTurn:true};
+ const buttons=sections.map(s=>{const b=make('button','magazine-nav-item');b.textContent=s.label;b.onclick=()=>{
+  magazine.goTo(s.page-1,chapterTurn);
+ };nav.append(b);return b});
  const pageImages=data.pages.map((src,i)=>({src,alt:`Página ${i+1} de ${data.pages.length}`}));
  let retryVersion=0;
  const retryImages=(indexes:number[])=>{
@@ -75,12 +89,15 @@ function mount(root:HTMLElement,data:MagazineData){
  };
  const speed=Math.max(.45,Math.min(2.4,850/Math.max(350,data.duration||850)));
  magazine=new LeafThrough(surface,{
-  pages:pageImages,layout:'spread',pageAspect:Math.max(.65,Math.min(2.5,(data.height||842)/(data.width||595))),bleed:true,preload:2,maxPixelRatio:2,label:data.title||'Revista',
+  pages:pageImages,startPage,layout:'spread',pageAspect:Math.max(.65,Math.min(2.5,(data.height||842)/(data.width||595))),bleed:true,preload:2,maxPixelRatio:2,label:data.title||'Revista',
   paper:{grain:false,showThrough:0,inkGloss:.06,roughness:.85,metalness:0,wrinkles:.2,bulge:.35},
-  motion:{speed,curl:1,maxTilt:45,jitter:true,hoverLift:.03,dragDistance:.8,commitThreshold:.2,reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches},
+  motion:{speed,curl:1,maxTilt:45,jitter:true,hoverLift:.03,dragDistance:.8,commitThreshold:.2},
   interaction:{drag:true,click:true,hold:true,hover:true,keyboard:false},
   formatPageLabel:detail=>detail.visiblePages.length===1?`Página ${detail.visiblePages[0]+1} de ${detail.pageCount}`:`Páginas ${detail.visiblePages.map(p=>p+1).join(' e ')} de ${detail.pageCount}`,
-  onReady:()=>{surface.classList.remove('loading');updateUI()},onPageChange:updateUI,
+  onReady:()=>{surface.classList.remove('loading');updateUI()},onPageChange:detail=>{
+   saveProgress(detail.page);
+   updateUI(detail);
+  },
   onPageLoad:page=>{if(failedPages.delete(page))updateImageError()},
   onError:(error,page)=>{
    console.warn('Falha ao carregar a imagem da revista:',error);
@@ -94,6 +111,6 @@ function mount(root:HTMLElement,data:MagazineData){
  counter.textContent='PREPARANDO REVISTA';prev.disabled=true;next.disabled=true;
  prev.onclick=()=>magazine.prev();next.onclick=()=>magazine.next();full.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else root.requestFullscreen?.()};
  const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'){if(drawer.classList.contains('visible'))closeAbout();else magnifier.setActive(false);return}if(drawer.classList.contains('visible')||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();magazine.next()}if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();magazine.prev()}if(e.key==='Home'){e.preventDefault();magazine.goTo(0)}if(e.key==='End'){e.preventDefault();magazine.goTo(data.pages.length-1)}};
- window.addEventListener('keydown',onKey);window.addEventListener('pagehide',()=>{window.removeEventListener('keydown',onKey);lifetime.abort();window.clearTimeout(retryTimer);magazine.dispose()},{once:true});
+ window.addEventListener('keydown',onKey);window.addEventListener('pagehide',event=>{saveProgress(magazine.page);if(event.persisted)return;window.removeEventListener('keydown',onKey);lifetime.abort();window.clearTimeout(retryTimer);magazine.dispose()});
 }
 window.MagazineViewer={mount};if(window.MAGAZINE_DATA){const root=document.getElementById('magazine-root');if(root)mount(root,window.MAGAZINE_DATA)}

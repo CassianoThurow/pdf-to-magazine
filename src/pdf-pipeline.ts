@@ -50,7 +50,6 @@ export async function importMagazine(file: File, quality: number, signal: AbortS
   const document = await openPdf(file, signal);
   const { pdf } = document;
   try {
-    if (pdf.numPages > 150) throw Error('Limite de 150 páginas por arquivo.');
     const cover = (await pdf.getPage(1)).getViewport({ scale: 1 });
     const pages: Blob[] = [];
     for (let number = 1; number <= pdf.numPages; number++) {
